@@ -149,6 +149,18 @@ textarea{width:100%;min-height:90px;font:13px ui-monospace,Menlo,monospace;borde
 .sheet a{color:var(--secink)}
 .sdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:9px;vertical-align:middle;background:#43a047}
 .sdot[data-s=wait]{background:#fbc02d}.sdot[data-s=err]{background:#e53935}.sdot[data-s=busy]{background:#90a4ff}
+/* link trail: the cards reached by following links, as a chain above the tab bar */
+.trail{position:fixed;left:0;right:0;bottom:var(--tabh,62px);z-index:5;display:flex;align-items:center;gap:6px;background:color-mix(in srgb,var(--bg) 90%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:7px max(10px,env(safe-area-inset-right,0px)) 7px max(10px,env(safe-area-inset-left,0px))}
+.trail[hidden]{display:none}
+.trs{flex:1;display:flex;align-items:center;gap:2px;overflow-x:auto;scrollbar-width:none;max-width:760px;margin:0 auto}
+.trs::-webkit-scrollbar{display:none}
+.tr{flex:none;max-width:170px;border:1px solid var(--line);border-left:5px solid var(--c);background:var(--card);border-radius:99px;padding:5px 11px;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:var(--ink)}
+.tr b{font-variant-numeric:tabular-nums;color:var(--mute);margin-right:5px;font-weight:700}
+.tr[aria-current=true]{background:var(--chrome);color:#fff;border-color:var(--chrome);border-left-color:var(--c);cursor:default}
+.tr[aria-current=true] b{color:rgba(255,255,255,.7)}
+.tsep{flex:none;width:14px;height:2px;background:var(--line);border-radius:1px}
+.trx{flex:none;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--mute);display:grid;place-items:center;cursor:pointer;padding:0}
+body.trailon main{padding-bottom:calc(146px + env(safe-area-inset-bottom,0px))}
 /* tab bar */
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--chrome);display:flex;justify-content:center;padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
 .tabs button{flex:1;max-width:180px;border:0;background:transparent;color:rgba(255,255,255,.6);font-size:12px;font-weight:700;padding:6px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -178,6 +190,7 @@ textarea{width:100%;min-height:90px;font:13px ui-monospace,Menlo,monospace;borde
     <div class="stage" id="stage"><div class="card" id="card"></div></div>
     <div class="nav"><button class="nbtn" id="prev">← Back</button><span class="hint">Tap to flip · swipe to skip</span><button class="nbtn" id="next">Skip →</button></div>
     <div class="mathwait" id="mathwait"></div>
+    <nav class="trail" id="trail" aria-label="Cards you came through" hidden><div class="trs" id="trs"></div><button class="trx" id="trx" type="button" title="Forget this trail" aria-label="Forget this trail"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></nav>
   </section>
 
   <section class="view" id="v-quiz" hidden>
@@ -305,6 +318,7 @@ function render(anim){
   if(anim){void el.offsetWidth;el.classList.add('in')}
   typeset(el);
   try{sessionStorage.setItem('rlq',JSON.stringify({queue,pos}))}catch(e){}
+  renderTrail();
 }
 function rate(r){
   const id=queue[pos];if(!id)return;
@@ -324,6 +338,29 @@ function jump(id){ // bring a related card to the front
   const k=queue.indexOf(id);if(k>=0)queue.splice(k,1);
   queue.splice(pos+1,0,id);advance(1);
 }
+/* link trail A → B → C: following a link from the last card extends it; from a card earlier in the trail, the
+   later part is dropped first; from a card outside it, a new trail starts. Tapping a card in the trail opens it
+   and forgets everything after it. Kept for the session (sessionStorage 'rltrail'). */
+let trail=[];try{trail=JSON.parse(sessionStorage.getItem('rltrail')||'[]')||[]}catch(e){trail=[]}
+function saveTrail(){try{sessionStorage.setItem('rltrail',JSON.stringify(trail))}catch(e){}}
+function follow(id){
+  const from=queue[pos];if(!from||from===id){jump(id);return}
+  const i=trail.lastIndexOf(from);trail=i>=0?trail.slice(0,i+1):[from];
+  const j=trail.indexOf(id);if(j>=0)trail=trail.slice(0,j+1);else trail.push(id); // a link back into the trail goes back
+  saveTrail();jump(id);
+}
+function renderTrail(){
+  const el=$('trail');if(!el||!D)return;
+  trail=trail.filter(id=>byId(id));const on=trail.length>1;el.hidden=!on;document.body.classList.toggle('trailon',on);if(!on)return;
+  const cur=queue[pos];
+  $('trs').innerHTML=trail.map((id,i)=>{const c=byId(id);return (i?'<i class="tsep"></i>':'')+`<button class="tr" type="button" data-i="${i}" style="--c:${secOf(c.sec).color}" title="${esc(c.n+' '+c.plain)}"${id===cur?' aria-current="true"':''}><b>${c.n}</b>${esc(c.plain)}</button>`}).join('');
+  const t=$('trs');t.scrollLeft=t.scrollWidth;
+}
+function goTrail(i){const t=trail.slice(0,i+1),id=t[i];if(id===queue[pos]&&i===trail.length-1)return;
+  openCard(id,true);trail=t;saveTrail();renderTrail();window.scrollTo({top:0})}
+$('trs').onclick=e=>{const b=e.target.closest('.tr');if(b)goTrail(+b.dataset.i)};
+$('trx').onclick=()=>{trail=[];saveTrail();renderTrail()};
+{const tabh=()=>document.documentElement.style.setProperty('--tabh',document.querySelector('.tabs').offsetHeight+'px');tabh();addEventListener('resize',tabh)}
 
 /* swipe */
 {
@@ -338,7 +375,7 @@ $('card').addEventListener('click',e=>{
   if($('card').dataset.swiped)return;
   const tq=e.target.closest('.tq');if(tq){startQuiz(0,tq.dataset.q);return}
   const rb=e.target.closest('.rb');if(rb){rate(+rb.dataset.r);return}
-  const rl=e.target.closest('[data-id]');if(rl){e.preventDefault();jump(rl.dataset.id);return}
+  const rl=e.target.closest('[data-id]');if(rl){e.preventDefault();follow(rl.dataset.id);return}
   if(e.target.closest('a,details,button,mjx-container'))return;
   if(window.getSelection&&String(window.getSelection()).length)return;
   flip();
@@ -377,6 +414,7 @@ function deck(){
     return `<div class="dsec" style="--c:${s.color}"><h3><b>${esc(s.title)}</b><span>${rated.length}/${cs.length} rated · ${avg}%</span></h3><div class="grid">${cs.map(c=>`<button class="tile" style="--cc:${cColor(conf(c.id))}" data-id="${c.id}"><em>${c.n} · ${cName(conf(c.id))}${conf(c.id)!=null?' '+conf(c.id)+'%':''}${qconf(c.id)!=null?' · quiz '+qconf(c.id)+'%':''}</em>${esc(c.plain)}</button>`).join('')}</div></div>`}).join('');
 }
 function openCard(id,showBack){
+  trail=[];saveTrail(); // opened from the deck or the quiz: a new starting point (goTrail restores its own trail)
   if(ordered){const c=byId(id);if((filt.secs.size&&!filt.secs.has(c.sec))||!filt.tiers.has(c.tier)){filt.secs.clear();filt.tiers=new Set([1,2,3,4])}
     buildQueue(id);back=!!showBack;showStudy();render('in');return} // deck order: Next continues with the following card
   const k=queue.indexOf(id);if(k>=0&&k<pos)pos--;if(k>=0)queue.splice(k,1);if(pos>queue.length)pos=queue.length;queue.splice(pos,0,id);back=!!showBack;showStudy();render('in')}

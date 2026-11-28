@@ -1,6 +1,6 @@
 // Offline support: keeps the app, the cards and the maths renderer on the device.
 // Other apps share revanthraje.github.io, so only touch caches with this app's prefix.
-const CACHE = 'rl-toolkit-v8';
+const CACHE = 'rl-toolkit-v9';
 const MJ = 'https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js';
 const LOCAL = ['./', './index.html', './cards.json', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
